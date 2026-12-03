@@ -12,16 +12,25 @@
                         <?= csrf_field() ?>
                         <div class="mb-4">
                             <label class="form-label text-muted small fw-bold">CURRENT PASSWORD</label>
-                            <input type="password" name="old_password" class="form-control border-light shadow-sm">
+                            <div class="input-group">
+                                <input type="password" name="old_password" id="old_password" class="form-control border-light shadow-sm" required>
+                                <button type="button" class="btn btn-light border" onclick="toggleSettingsPwd('old_password', this)"><i class="fas fa-eye"></i></button>
+                            </div>
                         </div>
                         <hr class="text-muted">
                         <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">NEW PASSWORD</label>
-                            <input type="password" name="new_password" class="form-control border-light shadow-sm">
+                            <label class="form-label text-muted small fw-bold">NEW PASSWORD (MIN. 8 CHARACTERS)</label>
+                            <div class="input-group">
+                                <input type="password" name="new_password" id="new_password" class="form-control border-light shadow-sm" minlength="8" required>
+                                <button type="button" class="btn btn-light border" onclick="toggleSettingsPwd('new_password', this)"><i class="fas fa-eye"></i></button>
+                            </div>
                         </div>
                         <div class="mb-4">
                             <label class="form-label text-muted small fw-bold">CONFIRM NEW PASSWORD</label>
-                            <input type="password" name="confirm_password" class="form-control border-light shadow-sm">
+                            <div class="input-group">
+                                <input type="password" name="confirm_password" id="confirm_password" class="form-control border-light shadow-sm" minlength="8" required>
+                                <button type="button" class="btn btn-light border" onclick="toggleSettingsPwd('confirm_password', this)"><i class="fas fa-eye"></i></button>
+                            </div>
                         </div>
                         <button type="submit" class="btn btn-primary px-4 fw-bold">Update Account Security</button>
                     </form>
@@ -46,33 +55,7 @@
                         </div>
                         <div class="list-group-item d-flex justify-content-between align-items-center">
                             <span class="small fw-bold">Database Persistence</span>
-                            <span class="badge bg-info text-dark">GSIS / Rates Month-to-Month Retained</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card border-0 shadow-sm">
-                <div class="card-body p-4">
-                    <h5 class="fw-bold mb-3"><i class="fas fa-file-invoice-dollar text-warning me-2"></i>Municipal Billing & Licensing Model</h5>
-                    <p class="text-muted small mb-3">Itemized cost structure separating initial hardware installation from recurring monthly software licensing.</p>
-
-                    <div class="row g-2 text-center">
-                        <div class="col-6">
-                            <div class="p-3 border rounded bg-light">
-                                <i class="fas fa-tools fa-2x text-secondary mb-2"></i>
-                                <h6 class="fw-bold mb-1">Hardware & Installation</h6>
-                                <p class="text-muted x-small mb-1">One-Time Capital Outlay</p>
-                                <span class="badge bg-secondary">Separate Upfront Item</span>
-                            </div>
-                        </div>
-                        <div class="col-6">
-                            <div class="p-3 border rounded bg-light">
-                                <i class="fas fa-calendar-check fa-2x text-primary mb-2"></i>
-                                <h6 class="fw-bold mb-1">Monthly Subscription</h6>
-                                <p class="text-muted x-small mb-1">Recurring Maintenance</p>
-                                <span class="badge bg-primary">Reduced Monthly Rate</span>
-                            </div>
+                            <span class="badge bg-info text-dark">Snapshot &amp; Backup Enabled</span>
                         </div>
                     </div>
                 </div>
@@ -80,4 +63,16 @@
         </div>
     </div>
 </div>
+<script>
+function toggleSettingsPwd(id, btn) {
+    const inp = document.getElementById(id);
+    if (!inp) return;
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+    const icon = btn.querySelector('i');
+    if (icon) {
+        icon.classList.toggle('fa-eye');
+        icon.classList.toggle('fa-eye-slash');
+    }
+}
+</script>
 <?= $this->endSection() ?>
