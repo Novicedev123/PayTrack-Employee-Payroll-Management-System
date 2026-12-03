@@ -186,7 +186,7 @@
                         <div class="pay-summary-strip">
                             <div class="row g-3">
                                 <div class="col-md-4">
-                                    <label class="pay-label">MONTHLY RATE</label>
+                                    <label class="pay-label"><?= !empty($is_jo) ? 'DAILY RATE (J.O.)' : 'MONTHLY RATE' ?></label>
                                     <div class="input-group">
                                         <span class="input-group-text">₱</span>
                                         <input type="text" inputmode="decimal" id="salary_rate" name="salary_rate" class="form-control deduction-input money-format" value="<?= number_format($salary_rate ?? $employee['salary_rate'], 2) ?>">
@@ -208,6 +208,13 @@
                                 </div>
                             </div>
                         </div>
+
+                        <?php if (empty($is_jo)): ?>
+                        <div id="gaaFloorWarning" class="alert alert-danger small d-none mb-3">
+                            <i class="fas fa-exclamation-triangle me-1"></i>
+                            <strong>GAA Net Take-Home Pay Floor Warning:</strong> Computed Net Pay is below the mandated <strong>₱5,000.00/month</strong> minimum take-home pay for regular government employees. Review deductions before finalizing payroll.
+                        </div>
+                        <?php endif; ?>
 
                         <div class="mb-3">
                             <label class="form-label deduction-label small">BANK / ATM ACCOUNT NUMBER (SHOWN IN PAYROLL SIGNATURE COLUMN)</label>
@@ -502,6 +509,11 @@ function recalcNetPay() {
         netPaySign.classList.remove('bg-danger');
         netPaySign.classList.add('bg-success');
     }
+
+    const gaaWarn = document.getElementById('gaaFloorWarning');
+    if (gaaWarn) {
+        gaaWarn.classList.toggle('d-none', !(monthlyRate > 0 && netPay < 5000));
+    }
 }
 
 document.querySelectorAll('.money-format').forEach(input => {
@@ -537,7 +549,14 @@ document.querySelectorAll('.money-format').forEach(input => {
     });
 });
 
+let dedDirty = false;
+document.querySelectorAll('form input').forEach(inp => inp.addEventListener('input', () => { dedDirty = true; }));
+window.addEventListener('beforeunload', (e) => {
+    if (dedDirty) { e.preventDefault(); e.returnValue = ''; }
+});
+
 document.querySelector('form').addEventListener('submit', function () {
+    dedDirty = false;
     document.querySelectorAll('.money-format').forEach(input => {
         input.value = unformatMoney(input.value);
     });

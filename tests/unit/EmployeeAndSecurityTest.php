@@ -132,4 +132,56 @@ final class EmployeeAndSecurityTest extends CIUnitTestCase
         $this->withRequest($badConfirmReq)->controller(Employee::class)->execute('deleteAll');
         $this->assertSame(1, $empModel->countAllResults());
     }
+
+    public function testUserRegisterRejectsInvalidRoleShortPasswordAndShortUsername(): void
+    {
+        session()->set(['id' => 1, 'username' => 'admin', 'role' => 'admin', 'isLoggedIn' => true]);
+        $userModel = new UserModel();
+
+        // Invalid role
+        $badRoleReq = service('incomingrequest', null, false);
+        $badRoleReq->setMethod('post')->setGlobal('post', [
+            'username' => 'validuser1',
+            'password' => 'secret123',
+            'role'     => 'superadmin',
+            'name'     => 'Bad Role',
+        ]);
+        $this->withRequest($badRoleReq)->controller(User::class)->execute('register');
+        $this->assertNull($userModel->where('username', 'validuser1')->first());
+
+        // Password too short (< 6 chars)
+        $shortPassReq = service('incomingrequest', null, false);
+        $shortPassReq->setMethod('post')->setGlobal('post', [
+            'username' => 'validuser2',
+            'password' => '123',
+            'role'     => 'staff',
+            'name'     => 'Short Pass',
+        ]);
+        $this->withRequest($shortPassReq)->controller(User::class)->execute('register');
+        $this->assertNull($userModel->where('username', 'validuser2')->first());
+
+        // Username too short (< 3 chars, caught by UserModel validation)
+        $shortUserReq = service('incomingrequest', null, false);
+        $shortUserReq->setMethod('post')->setGlobal('post', [
+            'username' => 'ab',
+            'password' => 'secret123',
+            'role'     => 'staff',
+            'name'     => 'Short User',
+        ]);
+        $this->withRequest($shortUserReq)->controller(User::class)->execute('register');
+        $this->assertNull($userModel->where('username', 'ab')->first());
+
+        // Valid admin registration succeeds
+        $goodReq = service('incomingrequest', null, false);
+        $goodReq->setMethod('post')->setGlobal('post', [
+            'username' => 'staff_ok',
+            'password' => 'secret123',
+            'role'     => 'staff',
+            'name'     => 'Valid Staff',
+        ]);
+        $this->withRequest($goodReq)->controller(User::class)->execute('register');
+        $created = $userModel->where('username', 'staff_ok')->first();
+        $this->assertNotNull($created);
+        $this->assertSame('staff', $created['role']);
+    }
 }

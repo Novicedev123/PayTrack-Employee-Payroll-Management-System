@@ -7,14 +7,58 @@ function peso($value) {
 }
 ?>
 <style>
+.deduction-table {
+    width: 100%;
+    table-layout: fixed;
+    font-size: clamp(9.5px, 0.72vw, 12px);
+    margin-bottom: 0;
+}
+
+.deduction-table thead {
+    position: sticky;
+    top: 61px;
+    z-index: 5;
+}
+
 .deduction-table thead th {
     background-color: var(--navy-800) !important;
     color: #fff !important;
+    font-size: clamp(8.5px, 0.64vw, 10.5px);
+    line-height: 1.15;
+    padding: 0.35rem 0.2rem !important;
+    vertical-align: middle;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
 }
 
 .deduction-table th,
 .deduction-table td {
     border: 1px solid #dee2e6 !important;
+}
+
+.deduction-table tbody td {
+    padding: 0.32rem 0.22rem !important;
+    line-height: 1.2;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    font-variant-numeric: tabular-nums;
+}
+
+.deduction-table .num-cell {
+    text-align: right;
+    white-space: nowrap;
+    letter-spacing: -0.025em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.deduction-table .total-row td {
+    font-size: clamp(8.5px, 0.63vw, 11px);
+}
+
+.deduction-table .btn-edit-compact {
+    font-size: clamp(9px, 0.65vw, 11px);
+    padding: 0.18rem 0.45rem;
 }
 
 .deduction-table tbody tr:hover {
@@ -47,8 +91,8 @@ function peso($value) {
     border-color: var(--navy-600) !important;
 }
 </style>
-<div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="container-fluid px-2 py-3">
+    <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h4 class="fw-bold mb-1">
                 Deduction Management
@@ -69,7 +113,7 @@ function peso($value) {
             <div class="col-md-2">
                 <input type="month" name="period" class="form-control border-0 shadow-sm" value="<?= esc($period) ?>" onchange="this.form.submit()">
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <select name="office_id" class="form-select border-0 shadow-sm" onchange="this.form.submit()">
                     <option value="">All Offices</option>
                     <?php foreach ($offices as $office): ?>
@@ -77,6 +121,13 @@ function peso($value) {
                             <?= esc($office['office_name']) ?>
                         </option>
                     <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="employment_type" class="form-select border-0 shadow-sm" onchange="this.form.submit()">
+                    <option value="">All Types</option>
+                    <option value="Regular" <?= ($employment_type ?? '') === 'Regular' ? 'selected' : '' ?>>Regular / Plantilla (PS)</option>
+                    <option value="Job Order" <?= ($employment_type ?? '') === 'Job Order' ? 'selected' : '' ?>>Job Order (MOOE)</option>
                 </select>
             </div>
             <div class="col-md-2">
@@ -99,44 +150,68 @@ function peso($value) {
                     <option value="diff" <?= ($gsis_filter ?? '') === 'diff' ? 'selected' : '' ?>>GSIS Differential</option>
                 </select>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <div class="input-group shadow-sm">
                     <span class="input-group-text bg-white border-0"><i class="fas fa-search text-muted"></i></span>
                     <input type="text" name="search" class="form-control border-0"
                            placeholder="Search ID or name..." value="<?= esc($search ?? '') ?>">
+                    <?php if (!empty($search) || !empty($employment_type) || !empty($bank_filter) || !empty($gsis_filter)): ?>
+                        <a href="/deduction?period=<?= esc($period) ?><?= $office_id ? '&office_id=' . urlencode((string) $office_id) : '' ?>" class="btn btn-outline-danger border-0 bg-white" title="Reset filters"><i class="fas fa-times"></i></a>
+                    <?php endif; ?>
                 </div>
             </div>
         </form>
     </div>
 
-<div class="table-responsive">
+<div class="w-100">
     <table class="table table-hover bg-white rounded shadow-sm align-middle deduction-table">
-        <thead class="text-muted small fw-bold">
+        <colgroup>
+            <col style="width: 2.2%;">
+            <col style="width: 9.8%;">
+            <col style="width: 6.8%;">
+            <col style="width: 5.8%;">
+            <col style="width: 4.8%;">
+            <col style="width: 5.1%;">
+            <col style="width: 4.8%;">
+            <col style="width: 4.8%;">
+            <col style="width: 4.5%;">
+            <col style="width: 4.8%;">
+            <col style="width: 4.6%;">
+            <col style="width: 5.1%;">
+            <col style="width: 4.3%;">
+            <col style="width: 4.6%;">
+            <col style="width: 4.6%;">
+            <col style="width: 6.0%;">
+            <col style="width: 8.2%;">
+            <col style="width: 5.2%;">
+            <col style="width: 4.0%;">
+        </colgroup>
+        <thead class="text-muted fw-bold">
             <tr>
-                <th rowspan="2" class="text-center" style="vertical-align: middle; width: 40px;">NO.</th>
-                <th class="ps-4" rowspan="2" style="vertical-align: middle; width: 150px;">EMPLOYEE</th>
-                <th rowspan="2" style="vertical-align: middle; width: 120px;">DESIGNATION</th>
-                <th rowspan="2" class="text-center border-start" style="vertical-align: middle; width: 100px;">MONTHLY RATE</th>
-                <th rowspan="2" class="text-center border-start" style="vertical-align: middle; width: 100px;">REFUND RATA PERA ACA DIFFERENTIAL</th>
+                <th rowspan="2" class="text-center">NO.</th>
+                <th rowspan="2">EMPLOYEE</th>
+                <th rowspan="2">DESIGNATION</th>
+                <th rowspan="2" class="text-center border-start" title="Monthly / Earned Rate">RATE</th>
+                <th rowspan="2" class="text-center border-start" title="Refund / RATA / PERA / ACA / Differential">REFUND RATA</th>
                 <th colspan="3" class="text-center border-start">GSIS</th>
                 <th colspan="2" class="text-center border-start">PAG-IBIG</th>
-                <th rowspan="2" class="text-center border-start" style="vertical-align: middle; width: 100px;">PHIC PHIC-Diff</th>
+                <th rowspan="2" class="text-center border-start" title="PHIC & PHIC-Diff">PHIC / Diff</th>
                 <th colspan="3" class="text-center border-start">BANKS / COOP'S</th>
-                <th rowspan="2" class="text-center border-start" style="vertical-align: middle; width: 90px;">BIR W/T TAX</th>
-                <th rowspan="2" class="text-center border-start" style="vertical-align: middle; width: 90px;">NET PAY</th>
-                <th rowspan="2" class="text-center border-start" style="vertical-align: middle; width: 150px;">QUINCENA</th>
-                <th rowspan="2" class="text-center border-start" style="vertical-align: middle; width: 100px;">SIGNATURE</th>
-                <th rowspan="2" class="text-end pe-4" style="vertical-align: middle; width: 50px;">ACTION</th>
+                <th rowspan="2" class="text-center border-start" title="BIR Withholding Tax">BIR TAX</th>
+                <th rowspan="2" class="text-center border-start">NET PAY</th>
+                <th rowspan="2" class="text-center border-start">QUINCENA</th>
+                <th rowspan="2" class="text-center border-start">SIGNATURE</th>
+                <th rowspan="2" class="text-center">ACTION</th>
             </tr>
             <tr>
-                <th class="text-center small border-start" style="width: 100px;">PREMIUM (Personal) OULI diff</th>
-                <th class="text-center small" style="vertical-align: middle; width: 100px;">Conso Policy MPL</th>
-                <th class="text-center small" style="vertical-align: middle; width: 100px;">GFAL EMRGYLN MPL LITE CPL</th>
-                <th class="text-center small border-start" style="vertical-align: middle; width: 100px;">PREMIUM (Personal)</th>
-                <th class="text-center small" style="vertical-align: middle; width: 100px;">SALARY CALAMITY</th>
-                <th class="text-center small border-start" style="vertical-align: middle; width: 100px;">LBP Other Payables</th>
-                <th class="text-center small" style="vertical-align: middle; width: 80px;">MCC (over)</th>
-                <th class="text-center small" style="vertical-align: middle; width: 80px;">1stVB RBT</th>
+                <th class="text-center border-start" title="GSIS Personal Premium, OULI & Differential">Prem / OULI</th>
+                <th class="text-center" title="Conso / Policy / MPL">Conso / Pol</th>
+                <th class="text-center" title="GFAL / Emergency / MPL Lite / CPL">GFAL / MPL</th>
+                <th class="text-center border-start" title="Pag-IBIG Personal Premium">Prem</th>
+                <th class="text-center" title="Salary / Calamity / MP2">Loan / MP2</th>
+                <th class="text-center border-start" title="LBP & Other Payables">LBP / Oth</th>
+                <th class="text-center" title="MCC (over)">MCC</th>
+                <th class="text-center" title="1stVB & RBT">1stVB / RBT</th>
             </tr>
         </thead>
         <tbody>
@@ -181,63 +256,60 @@ function peso($value) {
                 $totalNetPay += $netPay;
             ?>
     <tr class="border-bottom">
-        <td class="align-middle text-center" style="width: 40px;"><?= $no++ ?></td>
-        <td class="ps-4">
-<div class="fw-bold"><?= esc($r['full_name']) ?></div>
+        <td class="align-middle text-center"><?= $no++ ?></td>
+        <td><div class="fw-bold"><?= esc($r['full_name']) ?></div></td>
+        <td><?= esc($r['position']) ?></td>
+        <td class="num-cell"><?= peso($r['salary_rate_effective']) ?></td>
+        <td class="text-muted num-cell border-start"><?= peso($r['refund_rata'] ?? 0) ?></td>
+        <td class="text-danger num-cell border-start"><?= peso($g['gsis_col1']) ?></td>
+        <td class="text-danger num-cell"><?= peso($g['gsis_policy']) ?></td>
+        <td class="text-danger num-cell"><?= peso($g['gsis_other']) ?></td>
+        <td class="text-danger num-cell border-start"><?= peso($g['pagibig_premium']) ?></td>
+        <td class="text-danger num-cell"><?= peso($g['pagibig_col2']) ?></td>
+        <td class="text-danger num-cell border-start"><?= peso($g['phic']) ?></td>
+        <td class="text-danger num-cell border-start"><?= peso($g['bank_lbp_col']) ?></td>
+        <td class="text-danger num-cell"><?= peso($g['bank_mcc']) ?></td>
+        <td class="text-danger num-cell"><?= peso($g['bank_1stvb_col']) ?></td>
+        <td class="text-danger num-cell border-start"><?= peso($g['tax']) ?></td>
+        <td class="fw-bold text-success num-cell border-start"><?= peso($netPay) ?></td>
+        <td class="text-muted border-start num-cell">1st: <?= peso($firstQ) ?><br>2nd: <?= peso($secondQ) ?></td>
+        <td class="text-muted border-start text-end sensitive-value"><?= esc($r['signature_display'] ?? '') ?></td>
+        <td class="text-center text-nowrap">
+            <a href="/deduction/manage/<?= $r['id'] ?>?period=<?= esc($period) ?>" class="btn btn-success btn-edit-compact">Edit</a>
         </td>
-                <td><?= esc($r['position']) ?></td>
-                <td><?= peso($r['salary_rate_effective']) ?></td>
-                <td class="text-muted small text-end border-start"><?= peso($r['refund_rata'] ?? 0) ?></td>
-                <td class="text-danger small text-end border-start"><?= peso($g['gsis_col1']) ?></td>
-                <td class="text-danger small text-end"><?= peso($g['gsis_policy']) ?></td>
-                <td class="text-danger small text-end"><?= peso($g['gsis_other']) ?></td>
-                <td class="text-danger small text-end border-start"><?= peso($g['pagibig_premium']) ?></td>
-                <td class="text-danger small text-end"><?= peso($g['pagibig_col2']) ?></td>
-                <td class="text-danger small text-end border-start"><?= peso($g['phic']) ?></td>
-                <td class="text-danger small text-end border-start"><?= peso($g['bank_lbp_col']) ?></td>
-                <td class="text-danger small text-end"><?= peso($g['bank_mcc']) ?></td>
-                <td class="text-danger small text-end"><?= peso($g['bank_1stvb_col']) ?></td>
-                <td class="text-danger small text-end border-start"><?= peso($g['tax']) ?></td>
-                <td class="fw-bold text-success border-start"><?= peso($netPay) ?></td>
-                <td class="text-muted small border-start">1st Q: <?= peso($firstQ) ?><br>2nd Q: <?= peso($secondQ) ?></td>
-                <td class="text-muted small border-start text-end"><?= esc($r['signature_display'] ?? '') ?></td>
-                <td class="text-end pe-4 text-nowrap">
-                    <a href="/deduction/manage/<?= $r['id'] ?>?period=<?= esc($period) ?>" class="btn btn-success btn-sm px-3 rounded-pill">Edit</a>
-                </td>
     </tr>
             <?php endforeach; ?>
             <?php if (empty($records)): ?>
             <tr><td colspan="19" class="text-center text-muted py-4">No employees found.</td></tr>
             <?php endif; ?>
 
-            <tr class="small">
+            <tr>
                 <td colspan="16" class="text-end fw-bold">1st Quincena:</td>
-                <td class="text-muted border-start fw-bold">₱<?= number_format($totalFirstQ, 2) ?></td>
-                <td colspan="1"></td>
+                <td class="text-muted border-start fw-bold num-cell">₱<?= number_format($totalFirstQ, 2) ?></td>
+                <td colspan="2"></td>
             </tr>
-            <tr class="small">
+            <tr>
                 <td colspan="16" class="text-end fw-bold">2nd Quincena:</td>
-                <td class="text-muted border-start fw-bold">₱<?= number_format($totalSecondQ, 2) ?></td>
-                <td colspan="1"></td>
+                <td class="text-muted border-start fw-bold num-cell">₱<?= number_format($totalSecondQ, 2) ?></td>
+                <td colspan="2"></td>
             </tr>
-            <tr class="fw-bold">
+            <tr class="fw-bold total-row">
                 <td colspan="3" class="text-center">TOTAL</td>
-                <td class="text-end"><?= peso($totalSalaryRate) ?></td>
-                <td class="text-end border-start"><?= peso($totalRefund) ?></td>
-                <td class="text-end border-start"><?= peso($totalGsisPremium) ?></td>
-                <td class="text-end"><?= peso($totalGsisPolicy) ?></td>
-                <td class="text-end"><?= peso($totalGsisOther) ?></td>
-                <td class="text-end border-start"><?= peso($totalPagibigPremium) ?></td>
-                <td class="text-end"><?= peso($totalPagibigLoan) ?></td>
-                <td class="text-end border-start"><?= peso($totalPhic) ?></td>
-                <td class="text-end border-start"><?= peso($totalBankLbp) ?></td>
-                <td class="text-end"><?= peso($totalBankMcc) ?></td>
-                <td class="text-end"><?= peso($totalBank1stvb) ?></td>
-                <td class="text-end border-start"><?= peso($totalWithholdingTax) ?></td>
-                <td class="text-end border-start"><?= peso($totalNetPay) ?></td>
-                <td class="text-end border-start"><?= peso($totalFirstQ + $totalSecondQ) ?></td>
-                <td colspan="1"></td>
-                <td colspan="1"></td>
+                <td class="num-cell"><?= peso($totalSalaryRate) ?></td>
+                <td class="num-cell border-start"><?= peso($totalRefund) ?></td>
+                <td class="num-cell border-start"><?= peso($totalGsisPremium) ?></td>
+                <td class="num-cell"><?= peso($totalGsisPolicy) ?></td>
+                <td class="num-cell"><?= peso($totalGsisOther) ?></td>
+                <td class="num-cell border-start"><?= peso($totalPagibigPremium) ?></td>
+                <td class="num-cell"><?= peso($totalPagibigLoan) ?></td>
+                <td class="num-cell border-start"><?= peso($totalPhic) ?></td>
+                <td class="num-cell border-start"><?= peso($totalBankLbp) ?></td>
+                <td class="num-cell"><?= peso($totalBankMcc) ?></td>
+                <td class="num-cell"><?= peso($totalBank1stvb) ?></td>
+                <td class="num-cell border-start"><?= peso($totalWithholdingTax) ?></td>
+                <td class="num-cell border-start"><?= peso($totalNetPay) ?></td>
+                <td class="num-cell border-start"><?= peso($totalFirstQ + $totalSecondQ) ?></td>
+                <td colspan="2"></td>
             </tr>
         </tbody>
     </table>
