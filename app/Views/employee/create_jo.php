@@ -76,7 +76,7 @@
                 <div class="list-group mb-3" id="officeList">
                     <?php foreach($offices as $office): ?>
                         <div class="list-group-item d-flex justify-content-between align-items-center" id="office-row-<?= $office['id'] ?>">
-                            <span style="cursor:pointer; flex:1;" onclick="selectOffice('<?= $office['id'] ?>', '<?= esc($office['office_name']) ?>')">
+                            <span style="cursor:pointer; flex:1;" onclick="selectOffice('<?= $office['id'] ?>', '<?= esc($office['office_name'], 'js') ?>')">
                                 <?= esc($office['office_name']) ?>
                             </span>
                         </div>

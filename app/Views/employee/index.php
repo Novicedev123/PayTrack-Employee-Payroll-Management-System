@@ -2,6 +2,12 @@
 
 <?= $this->section('content') ?>
 <style>
+.employee-table thead {
+    position: sticky;
+    top: 61px;
+    z-index: 5;
+}
+
 .employee-table thead th {
     background-color: var(--navy-800) !important;
     color: #fff !important;
@@ -88,12 +94,15 @@ function peso($value) {
                 <div class="input-group shadow-sm">
                     <span class="input-group-text bg-white border-0"><i class="fas fa-search text-muted"></i></span>
                     <input type="text" name="search" class="form-control border-0" placeholder="Search ID, Name, or Bank Acc..." value="<?= esc($search ?? '') ?>">
+                    <?php if (!empty($search) || !empty($office_id) || ($status_filter ?? 'active') !== 'active'): ?>
+                        <a href="/employee" class="btn btn-outline-danger border-0 bg-white" title="Reset filters"><i class="fas fa-times"></i></a>
+                    <?php endif; ?>
                 </div>
             </div>
         </form>
     </div>
 
-    <div class="table-responsive">
+    <div class="w-100">
         <table class="table table-hover bg-white rounded shadow-sm align-middle employee-table">
             <thead class="text-muted small fw-bold">
                 <tr>
@@ -117,8 +126,8 @@ function peso($value) {
                     </td>
                     <td class="align-middle"><span class="text-muted small"><?= esc($emp['office_name'] ?? '—') ?></span></td>
                     <td class="align-middle"><span class="text-muted small"><?= esc($emp['position'] ?? '—') ?></span></td>
-                    <td class="align-middle"><span class="fw-bold text-dark small font-monospace"><?= esc($emp['atm_account_no'] ?? '—') ?></span></td>
-                    <td class="align-middle"><span class="text-muted small"><?= esc($emp['contact_number'] ?? '—') ?></span></td>
+                    <td class="align-middle"><span class="fw-bold text-dark small font-monospace sensitive-value"><?= esc($emp['atm_account_no'] ?? '—') ?></span></td>
+                    <td class="align-middle"><span class="text-muted small sensitive-value"><?= esc($emp['contact_number'] ?? '—') ?></span></td>
                     <td class="align-middle text-center">
                         <?php if (empty($emp['is_active'])): ?>
                             <span class="badge bg-secondary">Inactive</span>
@@ -155,7 +164,7 @@ function peso($value) {
 
 <div class="modal fade" id="importModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
-        <form action="/employee/import" method="post" enctype="multipart/form-data" class="modal-content">
+        <form action="/employee/import" method="post" enctype="multipart/form-data" data-loading="true" class="modal-content">
             <?= csrf_field() ?>
             <div class="modal-header">
                 <h5 class="modal-title">Import Employees from Excel</h5>

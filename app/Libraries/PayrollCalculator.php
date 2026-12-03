@@ -59,6 +59,18 @@ class PayrollCalculator
         return date('Y-m');
     }
 
+    /**
+     * Neutralizes spreadsheet formula injection (=, +, -, @, tab, CR) when exporting text cells.
+     */
+    public static function safeSpreadsheetText(?string $value): string
+    {
+        $str = (string) ($value ?? '');
+        if ($str !== '' && preg_match('/^[=+\-@\t\r]/', ltrim($str))) {
+            return "'" . $str;
+        }
+        return $str;
+    }
+
     public static function formatPeriodLabel(string $period): string
     {
         $dt = DateTimeImmutable::createFromFormat('!Y-m', self::sanitizePeriod($period));

@@ -39,7 +39,7 @@
                     <p class="text-muted small mb-3">
                         Replaces the current database with an uploaded PayTrack <code>.sql</code> backup. A pre-restore safety backup is automatically saved first.
                     </p>
-                    <form action="/backup/restore" method="post" enctype="multipart/form-data">
+                    <form action="/backup/restore" method="post" enctype="multipart/form-data" data-loading="true">
                         <?= csrf_field() ?>
                         <div class="mb-3">
                             <label class="form-label small fw-bold text-muted">BACKUP FILE (.sql)</label>
@@ -71,6 +71,7 @@
                                         <th>FILE NAME</th>
                                         <th>SIZE</th>
                                         <th>CREATED</th>
+                                        <th class="text-end">ACTION</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -79,6 +80,11 @@
                                         <td class="font-monospace small"><?= esc($b['name']) ?></td>
                                         <td class="small"><?= number_format($b['size'] / 1024, 1) ?> KB</td>
                                         <td class="small text-muted"><?= esc($b['modified']) ?></td>
+                                        <td class="text-end">
+                                            <a href="/backup/download-local/<?= rawurlencode($b['name']) ?>" class="btn btn-outline-primary btn-sm py-0 px-2">
+                                                <i class="fas fa-download me-1"></i>Download
+                                            </a>
+                                        </td>
                                     </tr>
                                     <?php endforeach; ?>
                                 </tbody>

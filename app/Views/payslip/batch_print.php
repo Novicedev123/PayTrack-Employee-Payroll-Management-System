@@ -22,30 +22,67 @@
 </head>
 <body>
     <div class="no-print p-4 bg-dark text-white text-center">
-        <h5 class="mb-3">Batch Printing Mode: <?= count($records) ?> Payslips Generated</h5>
-        <button onclick="window.print()" class="btn btn-primary px-5">Launch Print Dialog</button>
-        <a href="/payslip" class="btn btn-outline-light ms-2">Exit</a>
+        <h5 class="mb-1">Batch Printing Mode: <?= count($records) ?> Payslip<?= count($records) === 1 ? '' : 's' ?> Generated</h5>
+        <p class="small text-light opacity-75 mb-3">
+            <?= esc($office_name ?? 'All Offices') ?> · <?= esc($period_label ?? ($period ?? '')) ?>
+            <?= !empty($is_locked) ? ' · LOCKED' : ' · DRAFT' ?>
+        </p>
+        <?php if (!empty($records)): ?>
+            <button onclick="window.print()" class="btn btn-primary px-5">Launch Print Dialog</button>
+        <?php endif; ?>
+        <a href="/payslip" class="btn btn-outline-light ms-2">Back to Payslips</a>
     </div>
+
+    <?php if (empty($records)): ?>
+        <div class="payslip-page text-center py-5">
+            <h5 class="fw-bold mb-2">No Payslips Available for This Selection</h5>
+            <p class="text-muted mb-3">
+                No active or processed employees matched <strong><?= esc($office_name ?? 'All Offices') ?></strong> for <strong><?= esc($period_label ?? ($period ?? '')) ?></strong>.
+            </p>
+            <a href="/payroll?period=<?= esc($period ?? date('Y-m')) ?><?= !empty($office_id) ? '&office_id=' . urlencode((string) $office_id) : '' ?>" class="btn btn-primary btn-sm">
+                Go to Payroll Processing
+            </a>
+        </div>
+    <?php endif; ?>
 
 <?php foreach($records as $row): $g = $row['groups']; ?>
     <div class="payslip-page">
-        <div class="d-flex justify-content-between mb-4">
-            <h5 class="fw-bold"><?= esc($settings['lgu_name'] ?? 'LGU-MAHINOG') ?> — PAYROLL SLIP</h5>
-            <span class="text-muted"><?= esc($row['payroll_period']) ?></span>
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold mb-0"><?= esc($settings['lgu_name'] ?? 'LGU-MAHINOG') ?> — PAYROLL SLIP</h5>
+            <span class="text-muted small">
+                <?= esc($period_label ?? $row['payroll_period']) ?>
+                <?php if (empty($row['is_processed'])): ?>
+                    <span class="badge bg-secondary ms-1 no-print">Draft Preview</span>
+                <?php endif; ?>
+            </span>
         </div>
-        <table class="table table-bordered">
+        <table class="table table-bordered table-sm mb-3">
             <tr>
-                <td class="bg-light fw-bold" width="25%">Employee Name</td>
-                <td><?= esc($row['full_name']) ?></td>
-                <td class="bg-light fw-bold" width="25%">ID Number</td>
+                <td class="bg-light fw-bold" width="22%">Employee Name</td>
+                <td width="30%"><?= esc($row['full_name']) ?></td>
+                <td class="bg-light fw-bold" width="22%">ID Number</td>
                 <td><?= esc($row['emp_code'] ?? $row['employee_id']) ?></td>
             </tr>
             <tr>
-                <td class="bg-light fw-bold">Position</td>
-                <td><?= esc($row['position'] ?? '') ?></td>
+                <td class="bg-light fw-bold">Position / Office</td>
+                <td><?= esc($row['position'] ?? '') ?><?= !empty($row['office_name']) ? ' (' . esc($row['office_name']) . ')' : '' ?></td>
                 <td class="bg-light fw-bold">Period of Service</td>
                 <td><?= esc($row['period_of_service'] ?? $row['payroll_period']) ?></td>
             </tr>
+            <tr>
+                <td class="bg-light fw-bold"><?= !empty($row['dtr_summary']) ? 'DTR Earned Pay' : 'Basic Monthly Pay' ?></td>
+                <td class="fw-bold">₱<?= number_format((float) ($row['basic_pay'] ?? $row['gross_pay']), 2) ?></td>
+                <td class="bg-light fw-bold">Gross Pay<?= (float) ($row['refund_rata'] ?? 0) > 0 ? ' (+RATA)' : '' ?></td>
+                <td class="fw-bold">₱<?= number_format((float) $row['gross_pay'], 2) ?></td>
+            </tr>
+            <?php if (!empty($row['dtr_summary'])): ?>
+            <tr>
+                <td class="bg-light fw-bold">J.O. Rendered</td>
+                <td><?= esc($row['dtr_summary']['rendered_formatted'] ?? '') ?> (₱<?= number_format((float) ($row['dtr_summary']['daily_rate'] ?? 0), 2) ?>/day)</td>
+                <td class="bg-light fw-bold">Late / Undertime</td>
+                <td><?= esc($row['dtr_summary']['late_formatted'] ?? '00h 00m 00s') ?> / <?= esc($row['dtr_summary']['undertime_formatted'] ?? '00h 00m 00s') ?></td>
+            </tr>
+            <?php endif; ?>
         </table>
         <div class="row">
             <div class="col-4">

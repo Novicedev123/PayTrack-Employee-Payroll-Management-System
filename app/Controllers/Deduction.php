@@ -2,9 +2,12 @@
 
 namespace App\Controllers;
 
+use App\Libraries\DtrCalculator;
 use App\Libraries\PayrollCalculator;
+use App\Models\AuditLogModel;
 use App\Models\DeductionModel;
 use App\Models\EmployeeModel;
+use App\Models\JoDtrModel;
 use App\Models\OfficeModel;
 use App\Models\PayrollModel;
 use App\Models\PayrollPeriodModel;
@@ -58,6 +61,7 @@ class Deduction extends BaseController
             'period_label'     => PayrollCalculator::formatPeriodLabel($period),
             'is_locked'        => $isLocked,
             'is_past_unlocked' => $isPastUnlocked,
+            'is_jo'            => ($employee['employment_status'] ?? 'Regular') === 'Job Order',
         ]);
     }
 
@@ -139,11 +143,40 @@ class Deduction extends BaseController
                                         ->where('payroll_period', $period)
                                         ->first();
 
+        $isJo        = ($emp['employment_status'] ?? 'Regular') === 'Job Order';
+        $dtrSnapshot = $existingPayroll['dtr_snapshot'] ?? null;
+        $joQ1        = null;
+        $payBase     = $salaryRate;
+
+        if ($isJo) {
+            $dtrLogs = (new JoDtrModel())->getLogsForPeriod($empId, $period);
+            if (!empty($dtrLogs)) {
+                $dtrSummary  = DtrCalculator::summarizePeriod($dtrLogs, $salaryRate);
+                $payBase     = $dtrSummary['gross_earned'];
+                $dtrSnapshot = $dtrSummary['dtr_snapshot'];
+                $joQ1        = $dtrSummary['first_quincena_earned'];
+            } elseif (!$existingPayroll) {
+                return redirect()->to('/payroll?period=' . $period)->with(
+                    'success',
+                    "Standing deductions updated for {$emp['full_name']}. Encode JO DTR first to generate {$period} payroll."
+                );
+            } else {
+                // Past unlocked JO row with existing snapshot but no logs: preserve its earned gross_pay base
+                $payBase = $existingPayroll['salary_rate_snapshot'] !== null
+                    ? (float) $existingPayroll['salary_rate_snapshot']
+                    : max(0.0, round((float) $existingPayroll['gross_pay'] - (float) ($existingPayroll['refund_rata'] ?? 0), 2));
+            }
+        }
+
         $existingFirstQ = ($existingPayroll && isset($existingPayroll['first_quincena']) && (float) $existingPayroll['first_quincena'] > 0)
             ? (float) $existingPayroll['first_quincena']
             : null;
 
-        $calc = PayrollCalculator::computePayroll($salaryRate, $refundRata, $deductionData, $existingFirstQ);
+        $calc = PayrollCalculator::computePayroll($payBase, $refundRata, $deductionData, $joQ1 ?? $existingFirstQ);
+        if ($joQ1 !== null) {
+            $calc['first_quincena']  = $calc['net_pay'] > 0 ? round(min($joQ1, $calc['net_pay']), 2) : 0.0;
+            $calc['second_quincena'] = round($calc['net_pay'] - $calc['first_quincena'], 2);
+        }
 
         $officeName = $existingPayroll['office_name_snapshot'] ?? null;
         $officeId   = $existingPayroll['office_id_snapshot'] ?? ($emp['office_id'] ? (int) $emp['office_id'] : null);
@@ -163,6 +196,7 @@ class Deduction extends BaseController
             'cash_paid'               => $calc['cash_paid'],
             'processed_by'            => session()->get('id') ?: null,
             'deduction_snapshot'      => $calc['deduction_snapshot'],
+            'dtr_snapshot'            => $dtrSnapshot,
             'salary_rate_snapshot'    => $calc['salary_rate_snapshot'],
             'employee_code_snapshot'  => $existingPayroll['employee_code_snapshot'] ?? $emp['employee_id'],
             'full_name_snapshot'      => $existingPayroll['full_name_snapshot'] ?? $emp['full_name'],
@@ -180,6 +214,13 @@ class Deduction extends BaseController
             $payrollModel->insert($payrollData);
         }
 
+        AuditLogModel::record(
+            'deduction.update',
+            'employee',
+            $empId,
+            sprintf('%s (%s): gross=%.2f, ded=%.2f, net=%.2f', $emp['full_name'], $period, $calc['gross_pay'], $calc['total_deductions'], $calc['net_pay'])
+        );
+
         $msg = $isPastUnlocked
             ? "Historical payroll updated for {$emp['full_name']} ({$period}). Standing rates were left unchanged."
             : "Deductions updated for {$emp['full_name']}.";
@@ -193,12 +234,13 @@ class Deduction extends BaseController
         $officeModel = new OfficeModel();
         $periodModel = new PayrollPeriodModel();
 
-        $keyword    = trim((string) $this->request->getVar('search'));
-        $officeId   = $this->request->getVar('office_id');
-        $bankFilter = $this->request->getVar('bank_filter');
-        $gsisFilter = $this->request->getVar('gsis_filter');
-        $period     = PayrollCalculator::sanitizePeriod($this->request->getVar('period'));
-        $isLocked   = $periodModel->isLocked($period);
+        $keyword        = trim((string) $this->request->getVar('search'));
+        $officeId       = $this->request->getVar('office_id');
+        $employmentType = trim((string) $this->request->getVar('employment_type'));
+        $bankFilter     = $this->request->getVar('bank_filter');
+        $gsisFilter     = $this->request->getVar('gsis_filter');
+        $period         = PayrollCalculator::sanitizePeriod($this->request->getVar('period'));
+        $isLocked       = $periodModel->isLocked($period);
 
         $offices = $officeModel->getOfficesOrdered();
         if ($officeId === null && !empty($offices)) {
@@ -238,6 +280,11 @@ class Deduction extends BaseController
 
         if ($officeId) {
             $empModel->where('employees.office_id', $officeId);
+        }
+        if ($employmentType === 'Job Order') {
+            $empModel->where('employees.employment_status', 'Job Order');
+        } elseif ($employmentType === 'Regular') {
+            $empModel->where('employees.employment_status !=', 'Job Order');
         }
         if ($keyword !== '') {
             $empModel->groupStart()
@@ -301,16 +348,17 @@ class Deduction extends BaseController
         }
 
         return view('deduction/index', [
-            'offices'        => $offices,
-            'records'        => $records,
-            'search'         => $keyword,
-            'office_id'      => $officeId,
-            'bank_filter'    => $bankFilter,
-            'gsis_filter'    => $gsisFilter,
-            'period'         => $period,
-            'period_label'   => PayrollCalculator::formatPeriodLabel($period),
-            'service_period' => PayrollCalculator::periodDateRange($period),
-            'is_locked'      => $isLocked,
+            'offices'         => $offices,
+            'records'         => $records,
+            'search'          => $keyword,
+            'office_id'       => $officeId,
+            'employment_type' => $employmentType,
+            'bank_filter'     => $bankFilter,
+            'gsis_filter'     => $gsisFilter,
+            'period'          => $period,
+            'period_label'    => PayrollCalculator::formatPeriodLabel($period),
+            'service_period'  => PayrollCalculator::periodDateRange($period),
+            'is_locked'       => $isLocked,
         ]);
     }
 }

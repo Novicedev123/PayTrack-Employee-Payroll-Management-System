@@ -119,8 +119,22 @@ foreach (PayrollCalculator::DEDUCTION_FIELDS as $field) {
                 <div class="section-title">Earnings:</div>
                 <?php if ($basicPay > 0 || $rata <= 0): ?>
                 <div class="detail-item">
-                    <span class="label">Basic Pay</span>
+                    <span class="label"><?= !empty($dtr_summary) ? 'Earned Pay (DTR Rendered)' : 'Basic Pay' ?></span>
                     <span class="amount"><?= peso($basicPay) ?></span>
+                </div>
+                <?php endif; ?>
+                <?php if (!empty($dtr_summary)): ?>
+                <div class="detail-item" style="font-size: 11px; color: #333;">
+                    <span class="label">Daily Rate (J.O.)</span>
+                    <span class="amount"><?= peso($dtr_summary['daily_rate'] ?? 0) ?> / day</span>
+                </div>
+                <div class="detail-item" style="font-size: 11px; color: #333;">
+                    <span class="label">Time Rendered</span>
+                    <span class="amount"><?= esc($dtr_summary['rendered_formatted'] ?? '0d 00h 00m 00s') ?></span>
+                </div>
+                <div class="detail-item" style="font-size: 11px; color: #333;">
+                    <span class="label">Late / Undertime</span>
+                    <span class="amount"><?= esc($dtr_summary['late_formatted'] ?? '00h 00m 00s') ?> / <?= esc($dtr_summary['undertime_formatted'] ?? '00h 00m 00s') ?></span>
                 </div>
                 <?php endif; ?>
                 <?php if ($rata > 0): ?>

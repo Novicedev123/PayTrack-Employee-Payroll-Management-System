@@ -16,6 +16,8 @@ class DatabaseBackup
         'deductions',
         'payroll_records',
         'payroll_periods',
+        'jo_dtr_logs',
+        'audit_logs',
         'app_settings',
     ];
 

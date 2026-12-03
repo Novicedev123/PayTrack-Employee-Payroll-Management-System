@@ -19,7 +19,11 @@ protected $allowedFields    = [
         'salary_rate', 
         'employment_status', 
         'is_active',
-        'atm_account_no'
+        'atm_account_no',
+        'gsis_bp_no',
+        'pagibig_mid',
+        'phic_pin',
+        'tin_no'
     ];
 
     protected $validationRules = [
@@ -47,16 +51,5 @@ protected $allowedFields    = [
             }
         }
         return $base . str_pad((string) ($max + 1), 3, '0', STR_PAD_LEFT);
-    }
-
-    /**
-     * Search functionality as described in the requirements
-     */
-    public function searchEmployees($keyword)
-    {
-        return $this->table($this->table)
-                    ->like('employee_id', $keyword)
-                    ->orLike('full_name', $keyword)
-                    ->findAll();
     }
 }

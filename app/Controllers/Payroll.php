@@ -2,10 +2,13 @@
 
 namespace App\Controllers;
 
+use App\Libraries\DtrCalculator;
 use App\Libraries\PayrollCalculator;
 use App\Models\AppSettingModel;
+use App\Models\AuditLogModel;
 use App\Models\DeductionModel;
 use App\Models\EmployeeModel;
+use App\Models\JoDtrModel;
 use App\Models\OfficeModel;
 use App\Models\PayrollModel;
 use App\Models\PayrollPeriodModel;
@@ -16,11 +19,12 @@ class Payroll extends BaseController
 {
     public function index()
     {
-        $officeId    = $this->request->getVar('office_id');
-        $search      = trim((string) $this->request->getVar('search'));
-        $period      = PayrollCalculator::sanitizePeriod($this->request->getVar('period'));
-        $officeModel = new OfficeModel();
-        $periodModel = new PayrollPeriodModel();
+        $officeId       = $this->request->getVar('office_id');
+        $employmentType = trim((string) $this->request->getVar('employment_type'));
+        $search         = trim((string) $this->request->getVar('search'));
+        $period         = PayrollCalculator::sanitizePeriod($this->request->getVar('period'));
+        $officeModel    = new OfficeModel();
+        $periodModel    = new PayrollPeriodModel();
 
         $offices = $officeModel->getOfficesOrdered();
 
@@ -35,32 +39,34 @@ class Payroll extends BaseController
 
         $periodInfo = $periodModel->getPeriodInfo($period);
         $isLocked   = ($periodInfo['status'] ?? 'draft') === 'locked';
-        $employees  = $this->fetchPeriodRows($period, $officeId, $search, $isLocked);
+        $employees  = $this->fetchPeriodRows($period, $officeId, $search, $isLocked, 'employees.id', 'ASC', $employmentType);
 
         return view('payroll/index', [
-            'offices'        => $offices,
-            'employees'      => $employees,
-            'office_id'      => $officeId,
-            'search'         => $search,
-            'period'         => $period,
-            'period_label'   => PayrollCalculator::formatPeriodLabel($period),
-            'service_period' => PayrollCalculator::periodDateRange($period),
-            'period_info'    => $periodInfo,
-            'is_locked'      => $isLocked,
-            'known_periods'  => $periodModel->listKnownPeriods(),
+            'offices'         => $offices,
+            'employees'       => $employees,
+            'office_id'       => $officeId,
+            'employment_type' => $employmentType,
+            'search'          => $search,
+            'period'          => $period,
+            'period_label'    => PayrollCalculator::formatPeriodLabel($period),
+            'service_period'  => PayrollCalculator::periodDateRange($period),
+            'period_info'     => $periodInfo,
+            'is_locked'       => $isLocked,
+            'known_periods'   => $periodModel->listKnownPeriods(),
         ]);
     }
 
     public function printAll()
     {
-        $officeId    = $this->request->getVar('office_id');
-        $period      = PayrollCalculator::sanitizePeriod($this->request->getVar('period'));
-        $officeModel = new OfficeModel();
-        $periodModel = new PayrollPeriodModel();
-        $settings    = (new AppSettingModel())->getAllSettings();
+        $officeId       = $this->request->getVar('office_id');
+        $employmentType = trim((string) $this->request->getVar('employment_type'));
+        $period         = PayrollCalculator::sanitizePeriod($this->request->getVar('period'));
+        $officeModel    = new OfficeModel();
+        $periodModel    = new PayrollPeriodModel();
+        $settings       = (new AppSettingModel())->getAllSettings();
 
         $isLocked  = $periodModel->isLocked($period);
-        $employees = $this->fetchPeriodRows($period, $officeId, '', $isLocked, 'employees.id', 'ASC');
+        $employees = $this->fetchPeriodRows($period, $officeId, '', $isLocked, 'employees.id', 'ASC', $employmentType);
 
         $grossTotal  = 0.0;
         $deductTotal = 0.0;
@@ -71,9 +77,12 @@ class Payroll extends BaseController
             $netTotal    += $emp['net_pay_effective'];
         }
 
-        return view('payroll/print', [
+        $viewName = ($employmentType === 'Job Order') ? 'payroll/print_jo' : 'payroll/print';
+
+        return view($viewName, [
             'employees'        => $employees,
             'office_id'        => $officeId,
+            'employment_type'  => $employmentType,
             'offices'          => $officeModel->getOfficesOrdered(),
             'period'           => $period,
             'period_label'     => PayrollCalculator::formatPeriodLabel($period),
@@ -122,12 +131,28 @@ class Payroll extends BaseController
             ? (float) $existing['salary_rate_snapshot']
             : (float) ($emp['salary_rate'] ?? 0);
 
+        $dtrSnapshot = $existing['dtr_snapshot'] ?? null;
+        $joDefaultQ1 = null;
+        if (($emp['employment_status'] ?? 'Regular') === 'Job Order') {
+            $dtrLogs = (new JoDtrModel())->getLogsForPeriod((int) $employee_id, $period);
+            if (!empty($dtrLogs)) {
+                $dtrSummary  = DtrCalculator::summarizePeriod($dtrLogs, (float) ($emp['salary_rate'] ?? 0));
+                $salaryRate  = $dtrSummary['gross_earned'];
+                $dtrSnapshot = $dtrSummary['dtr_snapshot'];
+                $joDefaultQ1 = $dtrSummary['first_quincena_earned'];
+            }
+        }
+
         $firstQInput = $this->request->getPost('first_quincena');
         $firstQ      = ($firstQInput !== null && $firstQInput !== '')
             ? PayrollCalculator::toMoney($firstQInput)
-            : null;
+            : $joDefaultQ1;
 
         $calc = PayrollCalculator::computePayroll($salaryRate, $refundRata, $deductions, $firstQ, true);
+        if ($joDefaultQ1 !== null && ($firstQInput === null || $firstQInput === '')) {
+            $calc['first_quincena']  = $calc['net_pay'] > 0 ? round(min($joDefaultQ1, $calc['net_pay']), 2) : 0.0;
+            $calc['second_quincena'] = round($calc['net_pay'] - $calc['first_quincena'], 2);
+        }
 
         $officeId   = $emp['office_id'] ? (int) $emp['office_id'] : null;
         $officeName = $officeId ? (($officeModel->find($officeId))['office_name'] ?? null) : null;
@@ -145,6 +170,7 @@ class Payroll extends BaseController
             'cash_paid'               => $calc['cash_paid'],
             'processed_by'            => session()->get('id') ?: null,
             'deduction_snapshot'      => $calc['deduction_snapshot'],
+            'dtr_snapshot'            => $dtrSnapshot,
             'salary_rate_snapshot'    => $calc['salary_rate_snapshot'],
             'employee_code_snapshot'  => $emp['employee_id'],
             'full_name_snapshot'      => $emp['full_name'],
@@ -159,6 +185,13 @@ class Payroll extends BaseController
         } else {
             $payrollModel->insert($payrollData);
         }
+
+        AuditLogModel::record(
+            'payroll.process',
+            'employee',
+            $employee_id,
+            sprintf('%s (%s): gross=%.2f, net=%.2f', $emp['full_name'], $period, $calc['gross_pay'], $calc['net_pay'])
+        );
 
         $redirect = '/payroll?period=' . $period;
         if ($this->request->getPost('office_id')) {
@@ -203,10 +236,22 @@ class Payroll extends BaseController
         }
         $employees = $empQuery->findAll();
 
-        $processed   = 0;
-        $skippedZero = 0;
-        $processedBy = session()->get('id') ?: null;
+        $processed    = 0;
+        $skippedZero  = 0;
+        $skippedNoDtr = 0;
+        $processedBy  = session()->get('id') ?: null;
         $serviceRange = PayrollCalculator::periodDateRange($period);
+        $dtrByEmp     = (new JoDtrModel())->getLogsGroupedByEmployee($period);
+
+        // Preload standing deductions and existing period payroll rows to avoid N+1 queries
+        $deductByEmp = [];
+        foreach ($deductModel->findAll() as $dRow) {
+            $deductByEmp[(int) $dRow['employee_id']] = $dRow;
+        }
+        $existingByEmp = [];
+        foreach ($payrollModel->where('payroll_period', $period)->findAll() as $pRow) {
+            $existingByEmp[(int) $pRow['employee_id']] = $pRow;
+        }
 
         $db = $payrollModel->db;
         $db->transBegin();
@@ -218,11 +263,23 @@ class Payroll extends BaseController
                     continue;
                 }
 
-                $empId    = (int) $emp['id'];
-                $existing = $payrollModel->where('employee_id', $empId)
-                                         ->where('payroll_period', $period)
-                                         ->first();
-                $deductRow  = $deductModel->where('employee_id', $empId)->first() ?? [];
+                $empId       = (int) $emp['id'];
+                $dtrSnapshot = null;
+                $joQ1        = null;
+                if (($emp['employment_status'] ?? 'Regular') === 'Job Order') {
+                    $empLogs = $dtrByEmp[$empId] ?? [];
+                    if (empty($empLogs)) {
+                        $skippedNoDtr++;
+                        continue;
+                    }
+                    $dtrSummary  = DtrCalculator::summarizePeriod($empLogs, $salaryRate);
+                    $salaryRate  = $dtrSummary['gross_earned'];
+                    $dtrSnapshot = $dtrSummary['dtr_snapshot'];
+                    $joQ1        = $dtrSummary['first_quincena_earned'];
+                }
+
+                $existing   = $existingByEmp[$empId] ?? null;
+                $deductRow  = $deductByEmp[$empId] ?? [];
                 $deductions = PayrollCalculator::normalizeDeductions($deductRow);
 
                 $refundRata = (float) ($existing['refund_rata'] ?? 0);
@@ -230,7 +287,11 @@ class Payroll extends BaseController
                     ? (float) $existing['first_quincena']
                     : null;
 
-                $calc = PayrollCalculator::computePayroll($salaryRate, $refundRata, $deductions, $existingQ1);
+                $calc = PayrollCalculator::computePayroll($salaryRate, $refundRata, $deductions, $joQ1 ?? $existingQ1);
+                if ($joQ1 !== null) {
+                    $calc['first_quincena']  = $calc['net_pay'] > 0 ? round(min($joQ1, $calc['net_pay']), 2) : 0.0;
+                    $calc['second_quincena'] = round($calc['net_pay'] - $calc['first_quincena'], 2);
+                }
                 $empOfficeId = $emp['office_id'] ? (int) $emp['office_id'] : null;
 
                 $payrollData = [
@@ -244,6 +305,7 @@ class Payroll extends BaseController
                     'cash_paid'               => $calc['cash_paid'],
                     'processed_by'            => $processedBy,
                     'deduction_snapshot'      => $calc['deduction_snapshot'],
+                    'dtr_snapshot'            => $dtrSnapshot,
                     'salary_rate_snapshot'    => $calc['salary_rate_snapshot'],
                     'employee_code_snapshot'  => $emp['employee_id'],
                     'full_name_snapshot'      => $emp['full_name'],
@@ -277,6 +339,11 @@ class Payroll extends BaseController
         if ($skippedZero > 0) {
             $msg .= " Skipped {$skippedZero} with ₱0 salary rate.";
         }
+        if ($skippedNoDtr > 0) {
+            $msg .= " Skipped {$skippedNoDtr} J.O. employee(s) with no DTR logs.";
+        }
+
+        AuditLogModel::record('payroll.batch_process', 'period', $period, $msg . ($officeId ? " (office_id={$officeId})" : ''));
 
         $redirect = '/payroll?period=' . $period . ($officeId ? '&office_id=' . urlencode((string) $officeId) : '');
         return redirect()->to($redirect)->with('success', $msg);
@@ -289,6 +356,7 @@ class Payroll extends BaseController
         $notes    = trim((string) $this->request->getPost('notes')) ?: null;
 
         (new PayrollPeriodModel())->lock($period, session()->get('id') ?: null, $notes);
+        AuditLogModel::record('payroll.lock', 'period', $period, $notes ?? 'Period locked');
 
         $redirect = '/payroll?period=' . $period . ($officeId ? '&office_id=' . urlencode((string) $officeId) : '');
         return redirect()->to($redirect)->with('success', "Period {$period} is now LOCKED. Closed payroll records are protected from edits.");
@@ -298,21 +366,28 @@ class Payroll extends BaseController
     {
         $period   = PayrollCalculator::sanitizePeriod($this->request->getPost('period'));
         $officeId = $this->request->getPost('office_id');
+        $reason   = trim((string) $this->request->getPost('reason'));
+        $redirect = '/payroll?period=' . $period . ($officeId ? '&office_id=' . urlencode((string) $officeId) : '');
+
+        if (session()->get('role') !== 'admin') {
+            return redirect()->to($redirect)->with('error', 'Only an Administrator can unlock a closed payroll period.');
+        }
 
         (new PayrollPeriodModel())->unlock($period);
+        AuditLogModel::record('payroll.unlock', 'period', $period, $reason !== '' ? "Unlocked: {$reason}" : 'Period unlocked to draft');
 
-        $redirect = '/payroll?period=' . $period . ($officeId ? '&office_id=' . urlencode((string) $officeId) : '');
         return redirect()->to($redirect)->with('success', "Period {$period} unlocked and returned to DRAFT mode.");
     }
 
     public function export()
     {
-        $officeId    = $this->request->getVar('office_id');
-        $period      = PayrollCalculator::sanitizePeriod($this->request->getVar('period'));
-        $officeModel = new OfficeModel();
-        $periodModel = new PayrollPeriodModel();
-        $settings    = (new AppSettingModel())->getAllSettings();
-        $isLocked    = $periodModel->isLocked($period);
+        $officeId       = $this->request->getVar('office_id');
+        $employmentType = trim((string) $this->request->getVar('employment_type'));
+        $period         = PayrollCalculator::sanitizePeriod($this->request->getVar('period'));
+        $officeModel    = new OfficeModel();
+        $periodModel    = new PayrollPeriodModel();
+        $settings       = (new AppSettingModel())->getAllSettings();
+        $isLocked       = $periodModel->isLocked($period);
 
         $offices = $officeModel->getOfficesOrdered();
         if ($officeId) {
@@ -324,7 +399,7 @@ class Payroll extends BaseController
 
         $sheetIndex = 0;
         foreach ($offices as $office) {
-            $employees = $this->fetchPeriodRows($period, (string) $office['id'], '', $isLocked, 'full_name', 'ASC');
+            $employees = $this->fetchPeriodRows($period, (string) $office['id'], '', $isLocked, 'full_name', 'ASC', $employmentType);
             if (empty($employees)) {
                 continue;
             }
@@ -366,7 +441,8 @@ class Payroll extends BaseController
         string $search = '',
         bool $isLocked = false,
         string $orderBy = 'employees.id',
-        string $orderDir = 'ASC'
+        string $orderDir = 'ASC',
+        string $employmentType = ''
     ): array {
         $db = \Config\Database::connect();
 
@@ -375,12 +451,13 @@ class Payroll extends BaseController
                 ->select('pr.id as payroll_id, pr.employee_id as id, pr.payroll_period, pr.period_of_service,
                           pr.refund_rata, pr.gross_pay, pr.total_deductions, pr.net_pay,
                           pr.first_quincena, pr.second_quincena, pr.cash_paid,
-                          pr.deduction_snapshot, pr.salary_rate_snapshot,
+                          pr.deduction_snapshot, pr.dtr_snapshot, pr.salary_rate_snapshot,
                           pr.employee_code_snapshot, pr.full_name_snapshot,
                           pr.office_id_snapshot, pr.office_name_snapshot,
                           pr.position_snapshot, pr.atm_account_no_snapshot,
                           e.employee_id as live_employee_code, e.full_name as live_full_name,
                           e.position as live_position, e.salary_rate as live_salary_rate,
+                          e.employment_status,
                           e.office_id as live_office_id, e.atm_account_no as live_atm_account_no,
                           e.contact_number, o.office_name as live_office_name,
                           d.gsis_premium, d.gsis_policy, d.gsis_other, d.gsis_ouli, d.gsis_diff,
@@ -394,6 +471,11 @@ class Payroll extends BaseController
 
             if ($officeId) {
                 $builder->where('COALESCE(pr.office_id_snapshot, e.office_id) =', (int) $officeId, false);
+            }
+            if ($employmentType === 'Job Order') {
+                $builder->where('e.employment_status', 'Job Order');
+            } elseif ($employmentType === 'Regular') {
+                $builder->where('e.employment_status !=', 'Job Order');
             }
             if ($search !== '') {
                 $builder->groupStart()
@@ -409,6 +491,7 @@ class Payroll extends BaseController
             $builder = $db->table('employees e')
                 ->select('e.id, e.employee_id as live_employee_code, e.full_name as live_full_name,
                           e.position as live_position, e.salary_rate as live_salary_rate,
+                          e.employment_status,
                           e.office_id as live_office_id, e.atm_account_no as live_atm_account_no,
                           e.contact_number, e.is_active,
                           o.office_name as live_office_name,
@@ -419,7 +502,7 @@ class Payroll extends BaseController
                           pr.id as payroll_id, pr.payroll_period, pr.period_of_service,
                           pr.refund_rata, pr.gross_pay, pr.total_deductions, pr.net_pay,
                           pr.first_quincena, pr.second_quincena, pr.cash_paid,
-                          pr.deduction_snapshot, pr.salary_rate_snapshot,
+                          pr.deduction_snapshot, pr.dtr_snapshot, pr.salary_rate_snapshot,
                           pr.employee_code_snapshot, pr.full_name_snapshot,
                           pr.office_id_snapshot, pr.office_name_snapshot,
                           pr.position_snapshot, pr.atm_account_no_snapshot')
@@ -433,6 +516,11 @@ class Payroll extends BaseController
 
             if ($officeId) {
                 $builder->where('e.office_id', (int) $officeId);
+            }
+            if ($employmentType === 'Job Order') {
+                $builder->where('e.employment_status', 'Job Order');
+            } elseif ($employmentType === 'Regular') {
+                $builder->where('e.employment_status !=', 'Job Order');
             }
             if ($search !== '') {
                 $builder->groupStart()
@@ -448,20 +536,32 @@ class Payroll extends BaseController
 
         $result = [];
         foreach ($rows as $row) {
-            $hasPayroll = !empty($row['payroll_id']);
+            $hasPayroll   = !empty($row['payroll_id']);
+            $isJo         = ($row['employment_status'] ?? 'Regular') === 'Job Order';
+            $isPendingDtr = (!$hasPayroll && $isJo);
+
             $deductions = $hasPayroll
                 ? PayrollCalculator::extractSnapshot($row)
-                : PayrollCalculator::normalizeDeductions($row);
+                : ($isPendingDtr ? PayrollCalculator::normalizeDeductions([]) : PayrollCalculator::normalizeDeductions($row));
 
-            $salaryRate = ($hasPayroll && $row['salary_rate_snapshot'] !== null)
-                ? (float) $row['salary_rate_snapshot']
-                : (float) ($row['live_salary_rate'] ?? 0);
+            if ($hasPayroll && $row['salary_rate_snapshot'] !== null) {
+                $salaryRate = (float) $row['salary_rate_snapshot'];
+            } elseif ($isPendingDtr) {
+                // Do not show a JO's 1-day daily rate as monthly pay before DTR is encoded
+                $salaryRate = 0.0;
+            } else {
+                $salaryRate = (float) ($row['live_salary_rate'] ?? 0);
+            }
             $refundRata = (float) ($row['refund_rata'] ?? 0);
             $existingQ1 = ($hasPayroll && $row['first_quincena'] !== null && (float) $row['first_quincena'] > 0)
                 ? (float) $row['first_quincena']
                 : null;
 
             $calc = PayrollCalculator::computePayroll($salaryRate, $refundRata, $deductions, $existingQ1, true);
+            if ($hasPayroll && $isJo) {
+                $calc['first_quincena']  = (float) ($row['first_quincena'] ?? 0);
+                $calc['second_quincena'] = (float) ($row['second_quincena'] ?? 0);
+            }
 
             $fullName   = ($isLocked && !empty($row['full_name_snapshot'])) ? $row['full_name_snapshot'] : ($row['live_full_name'] ?? $row['full_name_snapshot'] ?? '');
             $position   = ($isLocked && !empty($row['position_snapshot'])) ? $row['position_snapshot'] : ($row['live_position'] ?? $row['position_snapshot'] ?? '');
@@ -476,6 +576,10 @@ class Payroll extends BaseController
             $row['atm_account_no']             = $atmNo;
             $row['salary_rate']                = $salaryRate;
             $row['refund_rata']                = $refundRata;
+            $row['is_processed']               = $hasPayroll;
+            $row['is_pending_dtr']             = $isPendingDtr;
+            $row['below_gaa_floor']            = (!$isJo && $salaryRate > 0 && $calc['net_pay'] < 5000.0);
+            $row['dtr_summary']                = !empty($row['dtr_snapshot']) ? json_decode((string) $row['dtr_snapshot'], true) : null;
             $row['deductions_effective']       = $deductions;
             $row['groups']                     = PayrollCalculator::groupTotals($deductions);
             $row['gross_pay_effective']        = $calc['gross_pay'];
@@ -619,9 +723,9 @@ class Payroll extends BaseController
             $r4 = $r + 3;
 
             $sheet->setCellValue("A{$r1}", $no++);
-            $sheet->setCellValue("B{$r1}", $emp['full_name']);
-            $sheet->setCellValue("C{$r1}", $emp['position']);
-            $sheet->setCellValue("D{$r1}", $emp['period_of_service'] ?? $serviceRange);
+            $sheet->setCellValue("B{$r1}", PayrollCalculator::safeSpreadsheetText($emp['full_name']));
+            $sheet->setCellValue("C{$r1}", PayrollCalculator::safeSpreadsheetText($emp['position']));
+            $sheet->setCellValue("D{$r1}", PayrollCalculator::safeSpreadsheetText($emp['period_of_service'] ?? $serviceRange));
             $sheet->setCellValue("E{$r1}", (float) $emp['salary_rate']);
             $sheet->setCellValue("F{$r2}", (float) ($emp['refund_rata'] ?? 0));
 

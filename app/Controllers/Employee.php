@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\PayrollCalculator;
+use App\Models\AuditLogModel;
 use App\Models\DeductionModel;
 use App\Models\EmployeeModel;
 use App\Models\OfficeModel;
@@ -132,11 +133,13 @@ class Employee extends BaseController
         $hasHistory = $payrollModel->where('employee_id', $id)->countAllResults() > 0;
         if ($hasHistory) {
             $model->skipValidation(true)->update($id, ['is_active' => 0]);
+            AuditLogModel::record('employee.deactivate', 'employee', $id, $emp['full_name'] . ' deactivated (history preserved)');
             return redirect()->to('/employee')->with('success', $emp['full_name'] . ' deactivated (payroll history preserved).');
         }
 
         (new DeductionModel())->where('employee_id', $id)->delete();
         $model->delete($id);
+        AuditLogModel::record('employee.delete', 'employee', $id, $emp['full_name'] . ' permanently deleted');
         return redirect()->to('/employee')->with('success', 'Employee removed.');
     }
 
@@ -149,6 +152,7 @@ class Employee extends BaseController
         }
 
         $model->skipValidation(true)->update($id, ['is_active' => 1]);
+        AuditLogModel::record('employee.reactivate', 'employee', $id, $emp['full_name'] . ' reactivated');
         return redirect()->to('/employee?status=inactive')->with('success', $emp['full_name'] . ' reactivated.');
     }
 
@@ -169,6 +173,8 @@ class Employee extends BaseController
         $payrollModel->emptyTable();
         $deductModel->emptyTable();
         $empModel->emptyTable();
+
+        AuditLogModel::record('employee.delete_all', 'system', null, 'Wiped all employees, deductions, and payroll records');
 
         return redirect()->to('/employee')->with('success', 'All employee records deleted.');
     }
@@ -224,6 +230,13 @@ class Employee extends BaseController
         $file = $this->request->getFile('payroll_file');
         if (!$file || !$file->isValid()) {
             return redirect()->to('/employee')->with('error', 'Please select a valid Excel file to import.');
+        }
+        $ext = strtolower($file->getClientExtension());
+        if (!in_array($ext, ['xlsx', 'xls'], true)) {
+            return redirect()->to('/employee')->with('error', 'Only .xlsx or .xls Excel files are allowed for payroll import.');
+        }
+        if ($file->getSize() > 10 * 1024 * 1024) {
+            return redirect()->to('/employee')->with('error', 'Excel file exceeds the 10 MB safety limit.');
         }
 
         $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getTempName());

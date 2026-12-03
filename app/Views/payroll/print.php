@@ -15,12 +15,16 @@ function safeOfficeName($office_id, $offices) {
     }
     return 'All Offices';
 }
-$lguName        = $settings['lgu_name'] ?? 'LGU-MAHINOG';
-$municipality   = $settings['municipality_label'] ?? 'Mahinog, Camiguin';
-$mayorName      = $settings['mayor_name'] ?? 'REY LAWRENCE K. TAN';
-$mayorTitle     = $settings['mayor_title'] ?? 'Municipal Mayor';
-$treasurerName  = $settings['treasurer_name'] ?? 'MARY LUSSEL S. PACTO';
-$treasurerTitle = $settings['treasurer_title'] ?? 'Disbursing Officer';
+$lguName         = $settings['lgu_name'] ?? 'LGU-MAHINOG';
+$municipality    = $settings['municipality_label'] ?? 'Mahinog, Camiguin';
+$mayorName       = $settings['mayor_name'] ?? 'REY LAWRENCE K. TAN';
+$mayorTitle      = $settings['mayor_title'] ?? 'Municipal Mayor';
+$treasurerName   = $settings['treasurer_name'] ?? 'MARY LUSSEL S. PACTO';
+$treasurerTitle  = $settings['treasurer_title'] ?? 'Disbursing Officer';
+$accountantName  = $settings['accountant_name'] ?? 'MUNICIPAL ACCOUNTANT';
+$accountantTitle = $settings['accountant_title'] ?? 'Municipal Accountant';
+$hrmoName        = $settings['hrmo_name'] ?? 'DEPARTMENT HEAD / HRMO';
+$hrmoTitle       = $settings['hrmo_title'] ?? 'Department Head / HRMO';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -233,28 +237,39 @@ $treasurerTitle = $settings['treasurer_title'] ?? 'Disbursing Officer';
     </div>
 
     <div class="print-footer mt-3">
-        <div style="display: flex; width: 100%; gap: 1rem; align-items: flex-start;">
+        <div style="display: flex; width: 100%; gap: 0.75rem; align-items: flex-start;">
             <div style="flex: 1; text-align: center;">
                 <p class="small lh-sm mb-0">
-                    <strong>(1)</strong> I HEREBY CERTIFY on my official oath that the above PAYROLL is correct, and that services above stated have been duly rendered. Payment for such services is also hereby approved from the appropriation indicated.
+                    <strong>(A) CERTIFIED:</strong> Services above stated have been duly rendered.
                 </p>
             </div>
             <div style="flex: 1; text-align: center;">
-                <p class="small mb-0"><strong>(4) APPROVED:</strong></p>
+                <p class="small lh-sm mb-0">
+                    <strong>(B) CERTIFIED:</strong> Supporting documents complete and proper; allotment obligated.
+                </p>
             </div>
             <div style="flex: 1; text-align: center;">
                 <p class="small lh-sm mb-0">
-                    <strong>(5)</strong> I HEREBY CERTIFY on my official oath that I have paid in cash to each official and employee whose name appears on the above roll the amount set opposite his name, under column 17, the having signed or marked his name under column 20 above, in my presence and at the time that payment was made to him in acknowledgement of receipt of the money paid him.
+                    <strong>(C) APPROVED FOR PAYMENT:</strong>
+                </p>
+            </div>
+            <div style="flex: 1; text-align: center;">
+                <p class="small lh-sm mb-0">
+                    <strong>(D) CERTIFIED:</strong> Cash available &amp; paid to each employee whose name appears above.
                 </p>
             </div>
         </div>
-        <div style="display: flex; width: 100%; gap: 1rem; margin-top: 1.5rem;">
+        <div style="display: flex; width: 100%; gap: 0.75rem; margin-top: 1.4rem;">
             <div style="flex: 1; text-align: center;">
-                <p class="fw-bold mb-0"><?= esc($mayorName) ?></p>
-                <p class="small text-muted mb-0"><?= esc($mayorTitle) ?></p>
+                <p class="fw-bold mb-0 text-decoration-underline"><?= esc($hrmoName) ?></p>
+                <p class="small text-muted mb-0"><?= esc($hrmoTitle) ?></p>
             </div>
             <div style="flex: 1; text-align: center;">
-                <p class="fw-bold mb-0"><?= esc($mayorName) ?></p>
+                <p class="fw-bold mb-0 text-decoration-underline"><?= esc($accountantName) ?></p>
+                <p class="small text-muted mb-0"><?= esc($accountantTitle) ?></p>
+            </div>
+            <div style="flex: 1; text-align: center;">
+                <p class="fw-bold mb-0 text-decoration-underline"><?= esc($mayorName) ?></p>
                 <p class="small text-muted mb-0"><?= esc($mayorTitle) ?></p>
             </div>
             <div style="flex: 1; text-align: center;">

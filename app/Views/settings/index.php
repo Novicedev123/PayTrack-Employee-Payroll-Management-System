@@ -39,6 +39,22 @@
                                 <label class="form-label text-muted small fw-bold">TREASURER / DISBURSING OFFICER TITLE</label>
                                 <input type="text" name="treasurer_title" class="form-control" value="<?= esc(old('treasurer_title', $settings['treasurer_title'])) ?>" required>
                             </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-muted small fw-bold">MUNICIPAL ACCOUNTANT NAME (COA BOX B)</label>
+                                <input type="text" name="accountant_name" class="form-control" value="<?= esc(old('accountant_name', $settings['accountant_name'] ?? '')) ?>" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-muted small fw-bold">MUNICIPAL ACCOUNTANT TITLE</label>
+                                <input type="text" name="accountant_title" class="form-control" value="<?= esc(old('accountant_title', $settings['accountant_title'] ?? '')) ?>" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-muted small fw-bold">DEPT. HEAD / HRMO NAME (COA BOX A)</label>
+                                <input type="text" name="hrmo_name" class="form-control" value="<?= esc(old('hrmo_name', $settings['hrmo_name'] ?? '')) ?>" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-muted small fw-bold">DEPT. HEAD / HRMO TITLE</label>
+                                <input type="text" name="hrmo_title" class="form-control" value="<?= esc(old('hrmo_title', $settings['hrmo_title'] ?? '')) ?>" required>
+                            </div>
                             <div class="col-12 mt-4 text-end">
                                 <button type="submit" class="btn btn-primary px-4 fw-bold">
                                     <i class="fas fa-save me-1"></i> Save Settings

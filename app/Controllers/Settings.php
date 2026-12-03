@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Models\AppSettingModel;
+use App\Models\AuditLogModel;
 
 class Settings extends BaseController
 {
@@ -29,6 +30,10 @@ class Settings extends BaseController
             'mayor_title',
             'treasurer_name',
             'treasurer_title',
+            'accountant_name',
+            'accountant_title',
+            'hrmo_name',
+            'hrmo_title',
         ];
 
         $updates = [];
@@ -41,6 +46,7 @@ class Settings extends BaseController
         }
 
         (new AppSettingModel())->setMany($updates);
+        AuditLogModel::record('settings.update', 'settings', 'lgu', 'Updated LGU & 4-box COA signatory settings');
         return redirect()->to('/settings')->with('success', 'LGU signatory settings updated.');
     }
 }

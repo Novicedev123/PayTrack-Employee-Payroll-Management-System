@@ -30,21 +30,8 @@ class PayrollModel extends Model
         'office_name_snapshot',
         'position_snapshot',
         'atm_account_no_snapshot',
+        'dtr_snapshot',
     ];
-
-    /**
-     * Logic for Batch Payslip Printing
-     * Retrieves all processed payroll for a specific office and period
-     */
-    public function getBatchData($office_id, $period)
-    {
-        return $this->select('payroll_records.*, employees.full_name, employees.position, offices.office_name')
-                    ->join('employees', 'employees.id = payroll_records.employee_id')
-                    ->join('offices', 'offices.id = employees.office_id')
-                    ->where('employees.office_id', $office_id)
-                    ->where('payroll_records.payroll_period', $period)
-                    ->findAll();
-    }
 
     /**
      * Summary Report logic

@@ -19,6 +19,10 @@ class AppSettingModel extends Model
         'mayor_title'        => 'Municipal Mayor',
         'treasurer_name'     => 'MARY LUSSEL S. PACTO',
         'treasurer_title'    => 'Disbursing Officer',
+        'accountant_name'    => 'MUNICIPAL ACCOUNTANT',
+        'accountant_title'   => 'Municipal Accountant',
+        'hrmo_name'          => 'DEPARTMENT HEAD / HRMO',
+        'hrmo_title'         => 'Department Head / HRMO',
         'last_backup_at'     => '',
     ];
 
